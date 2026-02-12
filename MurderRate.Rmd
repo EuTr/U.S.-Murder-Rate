@@ -1,0 +1,125 @@
+---
+title: "Predictors of U.S Murder Rates"
+output:
+  html_document: default
+  pdf_document: default
+date: "2025-10-08"
+---
+
+## Part I: "MurderRates"
+## a. Describe the data. Describe the variables. Response, predictors, continuous, categorical variables. Missing data.
+
+Response: rate
+Predictors: 
+Continuous
+convictions: Number of convictions divided by number of murders 
+executions: Average number of executions 
+time: Median time served
+income: Median family income 
+lfp: Labor force participation rate
+noncauc: Proportion that is non-Caucasian
+Categorical
+southern: region
+
+```{r, message=FALSE, warning=F}
+
+library(AER)
+data("MurderRates")
+str(MurderRates)
+colSums(is.na(MurderRates))
+
+```
+
+
+## b. Build an optimal model (as discussed in Lab 9). Print summary: discuss F-test, t-tests, R-square, S-square. Take out outliers. 
+
+Full model:
+F-test: p-value = 5.105e-09 < 0.05. The regression model is significant.
+individual t-tests: 'time' and 'southernyes' are significant. 
+R-squared: 0.7459. 75% of the variation in rate is explained by the model. 
+S: 2.459
+
+```{r, message=FALSE, warning=F}
+
+# full model
+model <- lm(rate ~ convictions + executions + time + income + lfp + noncauc + southern, data = MurderRates)
+summary(model)
+
+```
+
+REMARK: Reduced model does not improve R^2 but give a simpler model with fewer predictors. 
+
+```{r, message=FALSE, warning=F}
+
+# reduced model
+reduced_model <- step(model, trace=0)
+summary(reduced_model)
+anova(model, reduced_model)
+
+```
+
+REMARK (Box-Cox): Log transformation is needed.
+
+```{r, message=FALSE, warning=F}
+
+library(MASS)
+boxcox(reduced_model, lambda = seq(-2, 2, 0.1))
+model.log <- update(reduced_model, log(rate) ~ .)
+
+```
+
+REMARK (IVF): All are below 20. We keep all. 
+
+```{r, message=FALSE, warning=F}
+
+library(car)
+vif(model.log)
+
+```
+
+REMAKR (outlyers): by removing half of data points based on Cook's distance, R^2 increases to  0.909. S-square decreases to 0.274. The optimal model explains 91% of variation in muder rates. 
+
+```{r, message=FALSE, warning=F}
+
+# cooks
+cooks <- cooks.distance(model.log)
+plot(cooks)
+abline(h = 0.0130382 	, col = "red", lty = 2)
+murder.new <- MurderRates[ cooks < 0.0130382, ]
+model.final <- update(model.log, data=murder.new)
+summary(model.final)
+anova(model.final)
+
+```
+
+## c. Briefly discuss residuals.
+
+Residuals vs Fitted: points scattered randomly around red line, indicating linearity and constant variance. 
+QQ: points follow the line closely, indicating normality. 
+Residuals vs Leverage: no overly influential outliers.  
+REMARK:No violations of assumptions. 
+
+```{r, message=FALSE, warning=F}
+
+par(mfrow = c(2, 2))   
+plot(model.final)
+
+```
+
+## d. Make 2 predictions with CI's. Interpret predictions if needed.
+
+The person with higher 'convictions', 'time', 'noncauc', and 'southern' has a crime rate of 4%
+The person with lower 'convictions', 'time', 'noncauc', and 'southern' has a crime rate of 3.9%
+
+```{r, message=FALSE, warning=F}
+
+newdata <- data.frame(
+  convictions = c(0.7, 0.15),
+  time = c(150, 80),
+  noncauc = c(0.25, 0.05),
+  southern = factor(c("yes", "no"), levels = c("no", "yes"))
+)
+
+exp(predict(model.final, newdata, interval = "confidence"))
+
+```
